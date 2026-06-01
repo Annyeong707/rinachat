@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --pink-soft: #fce7f3;
+  --pink-main: #ec4899;
+  --pink-dark: #be185d;
+  --bg: #fff1f7;
+  --text: #3f2a35;
+  --bubble-me: #ec4899;
+  --bubble-her: #fce7f3;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* 채팅 버블 스타일 */
+.bubble-me {
+  background-color: var(--bubble-me);
+  color: white;
+  border-radius: 18px 18px 4px 18px;
+}
+
+.bubble-her {
+  background-color: var(--bubble-her);
+  color: var(--text);
+  border-radius: 18px 18px 18px 4px;
+}
+
+/* 입력창 */
+.chat-input {
+  background-color: white;
+  border: 1px solid #f9a8d4;
+  border-radius: 9999px;
+  padding: 12px 20px;
+  outline: none;
+  transition: all 0.2s;
+}
+
+.chat-input:focus {
+  border-color: #ec4899;
+  box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.1);
+}
+
+/* 스크롤바 */
+.chat-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.chat-scroll::-webkit-scrollbar-thumb {
+  background-color: #f9a8d4;
+  border-radius: 3px;
+}
