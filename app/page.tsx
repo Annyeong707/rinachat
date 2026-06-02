@@ -65,6 +65,28 @@ export default function RinaChat() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // 메시지가 추가되거나 로딩이 끝나면 강제로 입력창에 포커스
+  // (엔터로 보낸 후 바로 다시 타이핑할 수 있게)
+  useEffect(() => {
+    if (!isLoading) {
+      // 렌더가 완전히 끝난 후 포커스 (가장 안정적)
+      const id = window.setTimeout(() => {
+        inputRef.current?.focus();
+      }, 40);
+      return () => window.clearTimeout(id);
+    }
+  }, [messages.length, isLoading]);
+
+  // 추가 보험: 로딩이 끝나는 순간에도 포커스 시도
+  useEffect(() => {
+    if (!isLoading) {
+      const id = window.setTimeout(() => {
+        inputRef.current?.focus();
+      }, 120);
+      return () => window.clearTimeout(id);
+    }
+  }, [isLoading]);
+
   const saveNickname = () => {
     const trimmed = nicknameInput.trim();
     if (!trimmed) return;
@@ -87,6 +109,11 @@ export default function RinaChat() {
     const currentInput = input.trim();
     setInput("");
     setIsLoading(true);
+
+    // 보내자마자 바로 입력창에 포커스 (엔터 후 바로 다음 입력 가능하게 - optimistic)
+    setTimeout(() => {
+      inputRef.current?.focus();
+    }, 0);
 
     try {
       const res = await fetch("/api/chat", {
@@ -122,7 +149,11 @@ export default function RinaChat() {
     }
 
     setIsLoading(false);
-    inputRef.current?.focus();
+
+    // AI 응답 온 후에도 확실히 포커스 (렌더 이후 + 조금 더 여유)
+    setTimeout(() => {
+      inputRef.current?.focus();
+    }, 50);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

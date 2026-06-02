@@ -80,10 +80,18 @@ export function generateRinaResponse(
   const isFlirt = /보고싶|그리워|안아|안기|데리러|만나/.test(msg);
   const isRude = /바보|멍청|꺼져|싫어|재미없/.test(msg);
 
+  // 이름 소개 시도 감지 (초반에 가장 중요!)
+  const isTryingToSayName =
+    /^[가-힣a-zA-Z]{2,7}$/.test(userMessage.trim()) ||           // 그냥 "제우"
+    /이름.*(은|이|야|라고|입니다?)/.test(msg) ||
+    /(나는|내\s*이름은?)\s*[가-힣a-zA-Z]{2,7}/.test(msg) ||
+    /라고/.test(msg) && userMessage.trim().length <= 12;
+
   // 경계심 변화
   if (isRude) wariness = Math.min(100, wariness + 18);
+  else if (isTryingToSayName) wariness = Math.max(15, wariness - 18); // 이름 알려주려는 건 크게 신뢰
   else if (isCompliment || isLewd || isFlirt) wariness = Math.max(5, wariness - 12);
-  else wariness = Math.max(8, wariness - 4);
+  else wariness = Math.max(5, wariness - 9); // 중립 대화도 빠르게 신뢰 쌓이게 (중간 구간에서 오래 머무르지 않도록, 더 공격적으로)
 
   // 호감도 변화
   if (isLewd && wariness < 35) affection = Math.min(100, affection + 14);
@@ -94,8 +102,19 @@ export function generateRinaResponse(
   else if (isRude) affection = Math.max(0, affection - 10);
   else affection = Math.min(100, affection + 1);
 
-  // 메모리 저장 (간단한 사실 추출)
-  if (msg.includes("이름은") || msg.includes("나는")) {
+  // 메모리 저장 (이름 위주로 더 강하게)
+  if (isTryingToSayName) {
+    // 간단한 이름 추출
+    let possibleName = userMessage
+      .replace(/이름|은|이|야|라고|입니다|제우라고|내|나는/g, "")
+      .trim();
+
+    if (possibleName.length >= 2 && possibleName.length <= 8) {
+      if (!memories.some(m => m.includes(possibleName))) {
+        memories.push(`당신 이름은 ${possibleName}이라고 했어요`);
+      }
+    }
+  } else if (msg.includes("이름은") || msg.includes("나는")) {
     const match = msg.match(/나는\s+([가-힣a-zA-Z0-9]{2,8})/);
     if (match && !memories.some(m => m.includes(match[1]))) {
       memories.push(`당신 이름은 ${match[1]}라고 했어요`);
@@ -111,16 +130,25 @@ export function generateRinaResponse(
   // === 2. 응답 선택 (상태 + 맥락에 따라) ===
   let reply = "";
 
-  // 초반 경계심 매우 높을 때
+  // 초반 경계심 매우 높을 때 (이름 알려주려는 시도는 별도 처리)
   if (wariness > 60) {
-    if (isLewd) {
+    if (isTryingToSayName) {
+      // 이름 소개를 받아들이는 반응 (중요!)
+      reply = "아…… 제우라고요? 알겠어요. 천천히…… 알게 될게요.";
+    } else if (isLewd) {
       reply = "……지, 지금 너무 이상한 말 하지 말아주세요. 아직 잘 모르겠는데.. 진짜에요??";
     } else if (isCompliment) {
       reply = "……고, 고마워요. 그런데 갑자기 왜 그런 말을……?";
     } else if (isPersonal) {
       reply = "제 이름은 리나예요. 도쿄 미나토구에서 왔고…… 지금 한국에서 어학당 다녀요. 왜 물어보세요?";
     } else {
-      reply = "……안녕하세용. 처음 보는 사람인데…… 누구세요?";
+      // 약간의 변형을 줘서 반복처럼 안 느껴지게
+      const firstLines = [
+        "……안녕하세용. 처음 보는 사람인데…… 누구세요?",
+        "……처음 보는 분인데, 어떻게 여기 오셨어요?",
+        "저는 리나예요. 처음 뵙는 분은 좀…… 조심스러워요."
+      ];
+      reply = firstLines[Math.floor(Math.random() * firstLines.length)];
     }
   }
   // 중간 단계 (경계는 좀 풀렸지만 아직 친하지 않음)
@@ -131,8 +159,42 @@ export function generateRinaResponse(
       reply = "……만나고 싶다고요? 아직은 좀 어려워요. 천천히…… 알게 되면 그때 생각해볼게요.";
     } else if (isCompliment) {
       reply = "……진짜 그렇게 생각해요? 후후, 조금 기분 좋네요.";
+    } else if (/다른|다르게|더|계속|지루|얘기|말해|이야기/.test(msg)) {
+      reply = "……음, 그럼…… 오늘 아침에 한국어 수업 들으면서, 문득 바다가 보고 싶었어요. 당신은 어때요?";
+    } else if (/안녕|안녕하세요|하이/.test(msg)) {
+      reply = "……안녕하세요. 오늘은 좀 조용히 지냈어요. 당신은 어땠어요?";
+    } else if (/조용|심심|지루|무료/.test(msg)) {
+      reply = "……저도 오늘 좀 심심했어요. 당신이랑 이렇게 말하고 있으니까 조금 재미있어졌어요. 뭐 하고 싶어요?";
+    } else if (/나도|그래|응|아/.test(msg) && msg.length < 12) {
+      // 사용자가 짧게 맞장구 치거나 공감할 때 → 더 자연스럽게 이어감
+      const continueReplies = [
+        "……당신도 그래요? 오늘은 그런 날인가 봐요. 그래도 당신이랑 말하니까 조금 괜찮아졌어요.",
+        "응…… 당신도 조용했어요? 저는 그냥 한국어 단어 외우면서 시간 보냈어요.",
+        "그래요? ……당신이랑 이렇게 공감하면서 말하니까, 조금 안심이 돼요.",
+      ];
+      reply = continueReplies[Math.floor(Math.random() * continueReplies.length)];
     } else {
-      reply = "응…… 오늘은 좀 조용한 날이었어요. 당신은 어땠어요?";
+      // 매우 다양한 중간 단계 응답 (반복 최소화 + 자연스러운 대화 이어짐 + 덜 "조용한 날" 중심)
+      const midReplies = [
+        "……오늘은 그냥 조용히 있었어요. 당신 목소리 들으니까 조금 기분이 달라졌어요.",
+        "응…… 별로 한 일은 없었는데, 당신이랑 말하고 있으니까 시간이 좀 빨리 가는 것 같아요.",
+        "오늘은 한국어 공부하다가, 문득 '이 단어는 어떻게 쓸까' 생각했어요. 당신은 뭐 하고 있었어요?",
+        "……조금 졸렸는데, 이렇게 대화하니까 잠이 좀 깨는 것 같아요. 이상하지요?",
+        "그냥…… 방에 누워서 천장 보고 있었어요. 당신이 말 걸어줘서 다행이에요.",
+        "오늘은 특별한 일 없었어요. ……하지만 당신이랑 이렇게 얘기할 수 있어서 조금 좋네요.",
+        "……생각이 많았는데, 당신이랑 말하고 있으니까 머리가 조금 가벼워진 것 같아요.",
+        "응…… 오늘은 좀 심심했어요. 그런데 당신이 와서 조금 덜 심심해졌어요.",
+        "……아무것도 안 하고 있었는데, 당신이 메시지 보낸 거 보고 조금 놀랐어요. 좋은 놀람이었어요.",
+        "오늘은 한국 드라마 한 편 봤어요. ……슬펐는데, 당신이랑 말하니까 조금 괜찮아졌어요.",
+        "그냥…… 창문 밖 보고 있었어요. 비 오는 날이었는데, 당신 목소리 들으니까 따뜻해졌어요.",
+        "……오늘은 아무한테도 말 안 하고 있었는데, 당신이 먼저 말 걸어줘서 조금 기뻐요.",
+        "응…… 오늘은 그냥 멍 때리고 있었어요. 당신이랑 말하니까 머리가 좀 돌아가는 것 같아요.",
+        "……당신이 메시지 보낸 타이밍이 좀 신기해요. 저도 막 당신 생각이 났거든요.",
+        "오늘은 그냥 산책이나 할까 하다가, 비가 와서 포기했어요. 당신은 오늘 어땠어요?",
+        "……한국어로 일기 쓰려고 했는데, 뭐라고 쓸지 몰라서 그냥 멍 때리고 있었어요. 당신은?",
+        "응…… 오늘은 아무한테도 연락 안 왔는데, 당신이 먼저 말 걸어줘서 조금 놀랐어요. 기분 좋게."
+      ];
+      reply = midReplies[Math.floor(Math.random() * midReplies.length)];
     }
   }
   // 친밀도가 상당히 올라온 상태 (야한 말도 어느 정도 받아들임)

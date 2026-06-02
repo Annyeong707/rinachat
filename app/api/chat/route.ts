@@ -143,10 +143,3 @@ export async function POST(request: NextRequest) {
     state: newState
   });
 }
-saveState(user.id, newState);
-
-  return NextResponse.json({
-    reply,
-    state: newState
-  });
-}
